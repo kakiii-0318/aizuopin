@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>AI旋转艺术画廊 · 教师可控投票版</title>
+    <!-- JSZip 库，用于打包下载 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            font-family: 'Poppins', 'Segoe UI', system-ui, -apple-system, 'Georgia', cursive;
+            background: linear-gradient(145deg, #fdf8f0 0%, #f9efdf 100%);
+            min-height: 100vh;
+            padding: 20px;
+            position: relative;
+        }
+        body::before {
+            content: "";
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image: radial-gradient(circle at 10% 20%, rgba(255,200,150,0.12) 2%, transparent 2.5%);
+            background-size: 40px 40px;
+            pointer-events: none;
+            z-index: 0;
+        }
+        .container {
+            max-width: 1300px;
+            margin: 0 auto;
+            position: relative;
+            z-index: 2;
+        }
+        .hero-title {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .hero-title h1 {
+            font-size: 3.2rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, #C06C3E, #E8A87C, #D28C5A, #B55B3A);
+            background-size: 300% auto;
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            animation: shimmer 5s linear infinite;
+            display: inline-block;
+            letter-spacing: 4px;
+        }
+        @keyframes shimmer {
+            0% { background-position: 0% 50%; }
+            100% { background-position: 100% 50%; }
+        }
+        .sub {
+            text-align: center;
+            color: #A86F4A;
+            font-style: italic;
+            margin-top: 8px;
+            background: rgba(255,245,230,0.7);
+            display: inline-block;
+            padding: 4px 18px;
+            border-radius: 40px;
+            backdrop-filter: blur(4px);
+        }
+        .tabs {
+            display: flex;
+            gap: 18px;
+            margin-bottom: 35px;
+            background: rgba(245, 235, 215, 0.75);
+            backdrop-filter: blur(12px);
+            border-radius: 80px;
+            padding: 6px;
+            border: 1px solid rgba(200, 140, 90, 0.4);
+        }
+        .tab-btn {
+            flex: 1;
+            padding: 14px 10px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            border: none;
+            background: transparent;
+            color: #7a4c2c;
+            border-radius: 60px;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-family: inherit;
+        }
+        .tab-btn.active {
+            background: #fff2e4;
+            color: #B5502A;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
+            border: 1px solid #f3cfaa;
+        }
+        .card {
+            background: rgba(255, 248, 235, 0.85);
+            backdrop-filter: blur(10px);
+            border-radius: 48px;
+            padding: 28px;
+            margin-bottom: 28px;
+            box-shadow: 0 20px 35px -12px rgba(100, 60, 30, 0.15);
+            border: 1px solid rgba(230, 190, 140, 0.6);
+        }
+        .upload-area {
+            border: 2px dashed #d9b48b;
+            border-radius: 38px;
+            padding: 38px 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background: rgba(250, 240, 225, 0.7);
+        }
+        .upload-area:hover {
+            border-color: #C47A44;
+            background: #fff5ea;
+        }
+        .upload-icon { font-size: 56px; }
+        .upload-text { color: #A1643A; font-weight: 500; }
+        #fileInput { display: none; }
+        .preview-container {
+            margin-top: 20px;
+            display: flex;
+            gap: 18px;
+            flex-wrap: wrap;
+        }
+        .preview-item {
+            width: 110px;
+            height: 110px;
+            border-radius: 28px;
+            overflow: hidden;
+            background: #f0e2d0;
+            border: 2px solid #e7c29e;
+        }
+        .preview-item img { width: 100%; height: 100%; object-fit: cover; }
+        .form-group label {
+            display: block;
+            font-weight: 600;
+            color: #7C4E2D;
+            margin-bottom: 8px;
+        }
+        .form-group input {
+            width: 100%;
+            padding: 14px 18px;
+            background: #fffef7;
+            border: 1px solid #e2caae;
+            border-radius: 34px;
+            font-size: 16px;
+            font-family: inherit;
+        }
+        .form-group input:focus {
+            outline: none;
+            border-color: #C47A44;
+            box-shadow: 0 0 0 3px rgba(196,122,68,0.2);
+        }
+        .btn {
+            width: 100%;
+            padding: 16px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            border: none;
+            border-radius: 60px;
+            cursor: pointer;
+            background: linear-gradient(95deg, #E7A062, #C26F38);
+            color: white;
+            box-shadow: 0 6px 12px rgba(0,0,0,0.08);
+        }
+        .btn:active { transform: scale(0.97); }
+        .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+        .gallery-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 28px;
+        }
+        .work-card {
+            background: #fffcf5;
+            border-radius: 36px;
+            overflow: hidden;
+            box-shadow: 0 15px 28px -12px rgba(90, 50, 25, 0.12);
+            border: 1px solid #f2dfc6;
+            transition: transform 0.2s;
+        }
+        .work-card:hover { transform: translateY(-4px); }
+        .work-image {
+            width: 100%;
+            height: 230px;
+            object-fit: cover;
+            background: #f5e4d2;
+        }
+        .work-info { padding: 20px; }
+        .work-title { font-weight: 800; font-size: 1.3rem; color: #BD6B3E; margin-bottom: 4px; }
+        .work-author { font-size: 0.8rem; color: #9c704c; margin: 4px 0; }
+        .vote-stats {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid #eedbc4;
+        }
+        .vote-count { font-weight: 700; color: #BB6B3A; }
+        .vote-btn {
+            background: #f2dbc2;
+            color: #9B5E36;
+            border: none;
+            padding: 8px 18px;
+            border-radius: 40px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.1s;
+        }
+        .vote-btn:active { transform: scale(0.95); }
+        .vote-btn.voted, .vote-btn:disabled {
+            background: #d4bc9c;
+            cursor: not-allowed;
+            opacity: 0.7;
+            transform: none;
+        }
+        .delete-btn {
+            background: #ecc8a8;
+            color: #9b4e2a;
+            border: none;
+            padding: 4px 12px;
+            border-radius: 40px;
+            font-size: 0.7rem;
+            font-weight: bold;
+            cursor: pointer;
+            margin-left: 8px;
+        }
+        .delete-btn:active { transform: scale(0.95); }
+        .remain-votes {
+            background: rgba(240, 217, 184, 0.8);
+            backdrop-filter: blur(8px);
+            border-radius: 80px;
+            padding: 8px 22px;
+            font-weight: 700;
+            color: #AD6A3D;
+            border: 1px solid #e6c298;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .info-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+        .teacher-controls {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            background: #f9efdf;
+            padding: 6px 14px;
+            border-radius: 60px;
+            border: 1px solid #e8c6a0;
+            flex-wrap: wrap;
+        }
+        .teacher-btn {
+            background: #f0ddc2;
+            border: none;
+            padding: 6px 18px;
+            border-radius: 60px;
+            font-weight: bold;
+            color: #7a4c2c;
+            cursor: pointer;
+            font-size: 0.85rem;
+            transition: 0.1s;
+        }
+        .teacher-btn:active { transform: scale(0.96); }
+        .teacher-btn.active {
+            background: #cbaa7a;
+            color: white;
+        }
+        .refresh-btn {
+            background: #f0e2ce;
+            border: none;
+            padding: 6px 18px;
+            border-radius: 60px;
+            font-weight: bold;
+            color: #AD6A3D;
+            cursor: pointer;
+            font-size: 0.85rem;
+        }
+        .toast {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #F7E9D9;
+            backdrop-filter: blur(10px);
+            color: #874D28;
+            padding: 12px 26px;
+            border-radius: 60px;
+            font-size: 0.9rem;
+            z-index: 1000;
+            border: 1px solid #e2bc8c;
+            max-width: 90%;
+            text-align: center;
+        }
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid #fff;
+            border-top-color: #D48446;
+            border-radius: 50%;
+            animation: spin 0.6s linear infinite;
+            margin-right: 8px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        @media (max-width: 680px) {
+            .hero-title h1 { font-size: 2rem; }
+        }
+        .error-detail {
+            color: #b85c1a;
+            background: #fff0e0;
+            border-radius: 28px;
+            padding: 8px 16px;
+            margin-top: 12px;
+            font-size: 0.8rem;
+            text-align: center;
+        }
+        .debug-panel {
+            background: #faf3e8;
+            border-radius: 28px;
+            padding: 12px 16px;
+            margin-top: 20px;
+            font-size: 0.7rem;
+            color: #7a5a3e;
+            border: 1px solid #eedbc4;
+            font-family: monospace;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+        .debug-panel summary {
+            cursor: pointer;
+            font-weight: bold;
+            margin-bottom: 6px;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="hero-title">
+        <h1>🌀 AI旋转艺术画廊</h1>
+        <div class="sub">✨ 每人5票 · 每幅1票 · 老师开放后方可投票 · 每人仅可上传一幅 ✨</div>
+    </div>
+    <div class="tabs">
+        <button class="tab-btn" data-tab="upload">🎨 上传AI画作</button>
+        <button class="tab-btn active" data-tab="gallery">🖼️ 画廊展映 · 投票</button>
+    </div>
+
+    <div id="uploadPanel" class="card" style="display: none;">
+        <h3 style="margin-bottom: 20px; color:#B46334;">🤖 展示你的AI生成艺术</h3>
+        <div class="upload-area" id="uploadArea">
+            <div class="upload-icon">✨🖌️✨</div>
+            <div class="upload-text">点击选择 AI 画作图片</div>
+            <div class="upload-hint">支持 JPG / PNG，自动压缩至符合云端体积限制</div>
+        </div>
+        <input type="file" id="fileInput" accept="image/jpeg,image/png,image/jpg">
+        <div id="previewContainer" class="preview-container"></div>
+        <div class="form-group" style="margin-top: 24px;">
+            <label>🏷️ 作品名称</label>
+            <input type="text" id="workTitle" placeholder="例如：星环旋涡 · 梦镜">
+        </div>
+        <div class="form-group">
+            <label>✍️ 创作者</label>
+            <input type="text" id="authorName" placeholder="你的姓名 / 笔名">
+        </div>
+        <button class="btn" id="submitWorkBtn">🚀 发布AI画作 · 加入云端画廊</button>
+        <div id="uploadErrorDetail" class="error-detail" style="display: none;"></div>
+    </div>
+
+    <div id="galleryPanel">
+        <div class="card">
+            <div class="info-bar">
+                <h3>🎭 旋转艺术回廊 · 云端同步展</h3>
+                <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+                    <div class="teacher-controls">
+                        <span>👩‍🏫 教师操作：</span>
+                        <button id="voteToggleBtn" class="teacher-btn">🔒 投票未开放</button>
+                        <button id="downloadAllBtn" class="teacher-btn">📥 下载全部作品</button>
+                    </div>
+                    <button id="manualRefreshBtn" class="refresh-btn">🔄 刷新画廊</button>
+                    <div class="remain-votes" id="remainVotesDisplay">🎫 剩余艺术票: 5/5</div>
+                </div>
+            </div>
+            <div id="galleryContainer" class="gallery-grid">
+                <div class="empty-state" style="text-align: center; padding: 70px; color:#AE7A54;">✨ 加载作品中，请稍后... ✨</div>
+            </div>
+            <details class="debug-panel" id="debugPanel">
+                <summary>🔧 调试信息（点击展开）</summary>
+                <div id="debugContent">暂无调试数据，请刷新画廊</div>
+            </details>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ========== 配置 ==========
+    // 数据上传和获取链接已更新为用户指定的新任务ID: 4rfd2x7glt
+    const API_BASE = 'https://quickform.cn/api/4rfd2x7glt';  // 数据提交地址
+    const API_BASE_ALL = 'https://quickform.cn/api/4rfd2x7glt/all'; // 数据获取地址
+    const MAX_VOTES_PER_PERSON = 5;
+    const TEACHER_PASSWORD = '0318';      // 老师密码
+    const VOTING_ENABLED_STORAGE = 'teacher_voting_enabled';
+    
+    // 设备唯一标识
+    let deviceId = localStorage.getItem('voter_device_id');
+    if (!deviceId) {
+        deviceId = 'device_' + Date.now() + '_' + Math.random().toString(36).substr(2, 8);
+        localStorage.setItem('voter_device_id', deviceId);
+    }
+
+    // 投票全局开关
+    let votingEnabled = localStorage.getItem(VOTING_ENABLED_STORAGE) === 'true';
+    
+    let selectedFile = null;
+    let worksMap = new Map();       // workId -> 作品对象
+    let votedWorkIds = new Set();   
+    let usedVoteCount = 0;
+    let currentDeviceWorkId = null;
+
+    // DOM 元素
+    const uploadArea = document.getElementById('uploadArea');
+    const fileInput = document.getElementById('fileInput');
+    const previewContainer = document.getElementById('previewContainer');
+    const submitBtn = document.getElementById('submitWorkBtn');
+    const galleryContainer = document.getElementById('galleryContainer');
+    const uploadErrorDetail = document.getElementById('uploadErrorDetail');
+    const manualRefreshBtn = document.getElementById('manualRefreshBtn');
+    const voteToggleBtn = document.getElementById('voteToggleBtn');
+    const downloadAllBtn = document.getElementById('downloadAllBtn');
+    const debugContent = document.getElementById('debugContent');
+    
+    // 更新投票开关按钮样式
+    function updateVoteToggleButton() {
+        if (votingEnabled) {
+            voteToggleBtn.innerHTML = '🔓 投票已开放（关闭）';
+            voteToggleBtn.classList.add('active');
+        } else {
+            voteToggleBtn.innerHTML = '🔒 投票未开放（开放）';
+            voteToggleBtn.classList.remove('active');
+        }
+    }
+    
+    // 老师开放/关闭投票
+    async function toggleVotingByTeacher() {
+        if (votingEnabled) {
+            votingEnabled = false;
+            localStorage.setItem(VOTING_ENABLED_STORAGE, 'false');
+            showToast('投票已关闭，学生无法继续投票');
+            updateVoteToggleButton();
+            await renderGalleryFromCloud(true);
+        } else {
+            let pwd = prompt('请输入老师密码以开放投票：');
+            if (pwd === TEACHER_PASSWORD) {
+                votingEnabled = true;
+                localStorage.setItem(VOTING_ENABLED_STORAGE, 'true');
+                showToast('投票已开放，学生现在可以为喜欢的作品投票了！');
+                updateVoteToggleButton();
+                await renderGalleryFromCloud(true);
+            } else if (pwd !== null) {
+                showToast('密码错误，投票未开放');
+            }
+        }
+    }
+
+    // 下载所有作品（教师功能，需验证密码）
+    async function downloadAllWorks() {
+        // 密码验证
+        let pwd = prompt('请输入老师密码以下载作品：');
+        if (pwd !== TEACHER_PASSWORD) {
+            if (pwd !== null) showToast('密码错误，无法下载');
+            return;
+        }
+        
+        if (!worksMap || worksMap.size === 0) {
+            showToast('没有作品可下载', 1500);
+            return;
+        }
+        showToast('正在打包作品，请稍候...', 2000);
+        const zip = new JSZip();
+        let fileCount = 0;
+        for (const [workId, work] of worksMap.entries()) {
+            const dataUrl = work.imageData;
+            const byteString = atob(dataUrl.split(',')[1]);
+            const mimeString = dataUrl.split(',')[0].split(':')[1].split(';')[0];
+            const ab = new ArrayBuffer(byteString.length);
+            const ia = new Uint8Array(ab);
+            for (let i = 0; i < byteString.length; i++) {
+                ia[i] = byteString.charCodeAt(i);
+            }
+            const blob = new Blob([ab], { type: mimeString });
+            let fileName = `${work.title}_${work.author}.jpg`;
+            fileName = fileName.replace(/[\\/:*?"<>|]/g, '_');
+            zip.file(fileName, blob);
+            fileCount++;
+        }
+        const content = await zip.generateAsync({ type: 'blob' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(content);
+        link.download = '班级画廊作品集.zip';
+        link.click();
+        URL.revokeObjectURL(link.href);
+        showToast(`已下载 ${fileCount} 幅作品`, 2000);
+    }
+
+    function showToast(msg, dur = 2500) {
+        let toast = document.querySelector('.toast');
+        if(toast) toast.remove();
+        toast = document.createElement('div');
+        toast.className = 'toast';
+        toast.innerText = msg;
+        document.body.appendChild(toast);
+        setTimeout(() => toast.remove(), dur);
+    }
+
+    // 图片压缩（≤60KB）
+    function compressToSizeLimit(file, maxBytes = 60000, maxWidth = 400) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    let width = img.width;
+                    let height = img.height;
+                    if (width > maxWidth) {
+                        height = (height * maxWidth) / width;
+                        width = maxWidth;
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, width, height);
+                    let quality = 0.7;
+                    let base64 = canvas.toDataURL('image/jpeg', quality);
+                    while (base64.length > maxBytes && quality > 0.2) {
+                        quality -= 0.05;
+                        base64 = canvas.toDataURL('image/jpeg', quality);
+                    }
+                    if (base64.length > maxBytes) {
+                        if (width > 300) {
+                            const smallerCanvas = document.createElement('canvas');
+                            smallerCanvas.width = 300;
+                            smallerCanvas.height = (height * 300) / width;
+                            const sCtx = smallerCanvas.getContext('2d');
+                            sCtx.drawImage(img, 0, 0, smallerCanvas.width, smallerCanvas.height);
+                            base64 = smallerCanvas.toDataURL('image/jpeg', 0.5);
+                            if (base64.length > maxBytes) {
+                                reject(new Error(`图片过大，压缩后仍超过限制`));
+                                return;
+                            }
+                        } else {
+                            reject(new Error(`图片过大，请尝试更小的图片`));
+                            return;
+                        }
+                    }
+                    resolve(base64);
+                };
+                img.onerror = reject;
+                img.src = e.target.result;
+            };
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+        });
+    }
+
+    // 获取云端所有提交（使用新的API_BASE_ALL）
+    async function fetchAllSubmissions() {
+        try {
+            const resp = await fetch(API_BASE_ALL);
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const data = await resp.json();
+            let subs = Array.isArray(data) ? data : (data.submissions || []);
+            return subs;
+        } catch (err) {
+            console.warn('fetchAll error', err);
+            debugContent.innerHTML = `⚠️ 获取数据失败: ${err.message}`;
+            return [];
+        }
+    }
+
+    // 构建作品和投票状态
+    function buildWorksAndVotes(submissions) {
+        const worksTemp = new Map();
+        const voteRecords = [];
+        const deleteRecords = new Map();
+        
+        for (const sub of submissions) {
+            if (!sub) continue;
+            let payload = null;
+            if (sub.payload) payload = sub.payload;
+            else if (sub.data) payload = sub.data;
+            else if (typeof sub === 'object' && (sub.action === 'upload' || sub.action === 'vote' || sub.action === 'delete')) payload = sub;
+            if (!payload) continue;
+            if (typeof payload === 'string') {
+                try { payload = JSON.parse(payload); } catch(e) { continue; }
+            }
+            if (!payload || typeof payload !== 'object') continue;
+            
+            const ts = payload.timestamp || 0;
+            
+            if (payload.action === 'delete' && payload.workId) {
+                if (!deleteRecords.has(payload.workId) || deleteRecords.get(payload.workId) < ts) {
+                    deleteRecords.set(payload.workId, ts);
+                }
+            }
+            else if (payload.action === 'vote' && payload.workId && payload.voterDeviceId) {
+                voteRecords.push({ workId: payload.workId, voterDeviceId: payload.voterDeviceId, ts });
+            }
+            else if (payload.action === 'upload' && payload.workId && payload.imageData) {
+                const existing = worksTemp.get(payload.workId);
+                if (!existing || ts > existing.timestamp) {
+                    worksTemp.set(payload.workId, {
+                        id: payload.workId,
+                        title: payload.title || '未命名',
+                        author: payload.author || '匿名',
+                        imageData: payload.imageData,
+                        uploaderDeviceId: payload.uploaderDeviceId || '',
+                        timestamp: ts,
+                        votes: 0
+                    });
+                }
+            }
+        }
+        
+        // 过滤删除的作品
+        for (const [workId, deleteTime] of deleteRecords.entries()) {
+            if (worksTemp.has(workId)) {
+                const work = worksTemp.get(workId);
+                if (deleteTime > work.timestamp) {
+                    worksTemp.delete(workId);
+                }
+            }
+        }
+        
+        for (const vote of voteRecords) {
+            if (worksTemp.has(vote.workId)) {
+                worksTemp.get(vote.workId).votes++;
+            }
+        }
+        
+        const userVoted = [];
+        for (const vote of voteRecords) {
+            if (vote.voterDeviceId === deviceId && worksTemp.has(vote.workId)) {
+                userVoted.push(vote.workId);
+            }
+        }
+        
+        let myWorkId = null;
+        for (const [workId, work] of worksTemp.entries()) {
+            if (work.uploaderDeviceId === deviceId) {
+                myWorkId = workId;
+                break;
+            }
+        }
+        
+        return { worksMap: worksTemp, userVotedIds: userVoted, myWorkId, totalSubs: submissions.length };
+    }
+
+    async function renderGalleryFromCloud(showDebug = true) {
+        galleryContainer.innerHTML = '<div style="text-align:center; padding:70px;">🌀 同步云端数据中...</div>';
+        if (showDebug) debugContent.innerHTML = '🔄 正在从云端获取最新作品...';
+        
+        const submissions = await fetchAllSubmissions();
+        let builtWorks, userVotedIds, myWorkId, totalSubs;
+        try {
+            const result = buildWorksAndVotes(submissions);
+            builtWorks = result.worksMap;
+            userVotedIds = result.userVotedIds;
+            myWorkId = result.myWorkId;
+            totalSubs = result.totalSubs;
+        } catch (err) {
+            console.error('buildWorksAndVotes error', err);
+            galleryContainer.innerHTML = '<div class="empty-state" style="text-align:center; padding:70px; color:#AE7A54;">⚠️ 数据解析错误，请刷新重试</div>';
+            if (showDebug) debugContent.innerHTML = `❌ 解析错误: ${err.message}`;
+            return;
+        }
+        
+        currentDeviceWorkId = myWorkId;
+        worksMap = builtWorks;
+        votedWorkIds.clear();
+        userVotedIds.forEach(id => votedWorkIds.add(id));
+        usedVoteCount = votedWorkIds.size;
+        updateRemainVotesUI();
+
+        if (showDebug) {
+            debugContent.innerHTML = `
+                📡 云端总记录数: ${totalSubs}<br>
+                🖼️ 当前展示作品数: ${worksMap.size}<br>
+                🎨 我已上传作品: ${myWorkId ? '是' : '否'}<br>
+                🔓 投票开关状态: ${votingEnabled ? '✅ 已开放' : '🔒 未开放'}<br>
+                💡 提示: 每人仅可上传一幅作品，需先删除旧作才能上传新作
+            `;
+        }
+        
+        if (worksMap.size === 0) {
+            galleryContainer.innerHTML = '<div class="empty-state" style="text-align:center; padding:70px; color:#AE7A54;">✨ 暂无AI画作，快来发布第一幅AI艺术吧！ ✨</div>';
+            return;
+        }
+        
+        const worksArray = Array.from(worksMap.values());
+        worksArray.sort((a,b) => b.votes - a.votes);
+        const remaining = MAX_VOTES_PER_PERSON - usedVoteCount;
+        let html = '';
+        for (const work of worksArray) {
+            const hasVoted = votedWorkIds.has(work.id);
+            const isMyWork = (work.uploaderDeviceId === deviceId);
+            let isDisabled = hasVoted || (!hasVoted && remaining <= 0) || !votingEnabled;
+            const disabledAttr = isDisabled ? 'disabled' : '';
+            const btnClass = hasVoted ? 'vote-btn voted' : 'vote-btn';
+            let btnText = hasVoted ? '🎨 已投过' : '✨ 投一票';
+            if (!votingEnabled && !hasVoted) btnText = '🔒 投票未开放';
+            
+            html += `
+                <div class="work-card" data-work-id="${work.id}" data-uploader="${work.uploaderDeviceId}">
+                    <img class="work-image" src="${work.imageData}" alt="${escapeHtml(work.title)}" onerror="this.src='data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22200%22%20height%3D%22200%22%20viewBox%3D%220%200%20200%20200%22%3E%3Crect%20width%3D%22200%22%20height%3D%22200%22%20fill%3D%22%23f7e4d2%22%2F%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20text-anchor%3D%22middle%22%20fill%3D%22%23b55b3a%22%3E🎨AI%3C%2Ftext%3E%3C%2Fsvg%3E'">
+                    <div class="work-info">
+                        <div class="work-title">${escapeHtml(work.title)}</div>
+                        <div class="work-author">🤖 ${escapeHtml(work.author)}</div>
+                        <div class="vote-stats">
+                            <span class="vote-count">❤️ ${work.votes} 票</span>
+                            <div style="display: flex; gap: 6px; align-items: center;">
+                                ${isMyWork ? `<button class="delete-btn" data-id="${work.id}">🗑️ 删除我的作品</button>` : ''}
+                                <button class="${btnClass}" data-id="${work.id}" ${disabledAttr}>${btnText}</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+        galleryContainer.innerHTML = html;
+    }
+
+    function escapeHtml(str) { if(!str) return ''; return str.replace(/[&<>]/g, function(m) { if(m === '&') return '&amp;'; if(m === '<') return '&lt;'; if(m === '>') return '&gt;'; return m;});}
+
+    function updateRemainVotesUI() {
+        const remainSpan = document.getElementById('remainVotesDisplay');
+        if (remainSpan) {
+            const remaining = Math.max(0, MAX_VOTES_PER_PERSON - usedVoteCount);
+            remainSpan.innerHTML = `🎫 剩余艺术票: ${remaining} / ${MAX_VOTES_PER_PERSON}`;
+        }
+    }
+
+    async function deleteWork(workId) {
+        if (!confirm('确定要删除这幅作品吗？删除后你可以重新上传新作品，但已有的投票记录将会保留但不再显示此作品。')) return;
+        try {
+            const deletePayload = {
+                action: 'delete',
+                workId: workId,
+                uploaderDeviceId: deviceId,
+                timestamp: Date.now()
+            };
+            const resp = await fetch(API_BASE, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(deletePayload)
+            });
+            if (!resp.ok) throw new Error(`删除失败 HTTP ${resp.status}`);
+            showToast('作品已删除，你可以重新上传新作品', 2000);
+            await renderGalleryFromCloud(true);
+        } catch(err) {
+            console.error('delete error', err);
+            showToast(`删除失败: ${err.message}`, 2500);
+        }
+    }
+
+    async function castVote(workId, workTitle) {
+        if (!votingEnabled) {
+            showToast('投票尚未开放，请等待老师开启投票', 2000);
+            return;
+        }
+        if (votedWorkIds.has(workId)) {
+            showToast('每幅AI画作只能投一票', 1500);
+            return;
+        }
+        if (usedVoteCount >= MAX_VOTES_PER_PERSON) {
+            showToast(`你已经用完了 ${MAX_VOTES_PER_PERSON} 次投票机会！`, 2000);
+            return;
+        }
+        const votePayload = {
+            action: 'vote',
+            workId: workId,
+            workTitle: workTitle,
+            voterDeviceId: deviceId,
+            timestamp: Date.now()
+        };
+        try {
+            const resp = await fetch(API_BASE, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(votePayload)
+            });
+            if (!resp.ok) {
+                const errText = await resp.text();
+                throw new Error(`服务器 ${resp.status}: ${errText.slice(0, 100)}`);
+            }
+            votedWorkIds.add(workId);
+            usedVoteCount = votedWorkIds.size;
+            updateRemainVotesUI();
+            await renderGalleryFromCloud();
+            showToast(`🎉 为《${workTitle}》投票成功！`, 1600);
+        } catch(err) {
+            console.error('vote error', err);
+            showToast(`投票失败: ${err.message}`, 2500);
+        }
+    }
+
+    async function submitNewWork() {
+        if (!selectedFile) { showToast('请先选择一张AI画作图片', 1500); return; }
+        const title = document.getElementById('workTitle').value.trim();
+        if (!title) { showToast('请为作品取名', 1500); return; }
+        const author = document.getElementById('authorName').value.trim();
+        if (!author) { showToast('请输入创作者姓名', 1500); return; }
+        
+        if (currentDeviceWorkId) {
+            showToast('你已上传过作品，如需更换请先删除旧作品', 2500);
+            return;
+        }
+        
+        submitBtn.disabled = true;
+        const originalText = submitBtn.innerText;
+        submitBtn.innerHTML = '<span class="loading"></span> 智能压缩并上传...';
+        uploadErrorDetail.style.display = 'none';
+        uploadErrorDetail.innerText = '';
+
+        try {
+            const compressedBase64 = await compressToSizeLimit(selectedFile, 60000, 400);
+            const workId = 'work_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
+            const workPayload = {
+                action: 'upload',
+                workId: workId,
+                title: title,
+                author: author,
+                imageData: compressedBase64,
+                uploaderDeviceId: deviceId,
+                timestamp: Date.now()
+            };
+            const resp = await fetch(API_BASE, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(workPayload)
+            });
+            if (!resp.ok) {
+                let errorDetail = '';
+                try {
+                    const errorJson = await resp.json();
+                    errorDetail = JSON.stringify(errorJson);
+                } catch(e) {
+                    errorDetail = await resp.text();
+                }
+                throw new Error(`HTTP ${resp.status}: ${errorDetail.slice(0, 200)}`);
+            }
+            showToast('✅ 作品已上传！', 2000);
+            document.getElementById('workTitle').value = '';
+            document.getElementById('authorName').value = '';
+            selectedFile = null;
+            previewContainer.innerHTML = '';
+            uploadArea.style.display = 'block';
+            switchTab('gallery');
+            debugContent.innerHTML = '⏳ 作品上传成功，正在同步...';
+            await new Promise(resolve => setTimeout(resolve, 1500));
+            await renderGalleryFromCloud(true);
+        } catch (err) {
+            console.error('upload error', err);
+            const errorMsg = `上传失败: ${err.message}`;
+            showToast(errorMsg, 5000);
+            uploadErrorDetail.style.display = 'block';
+            uploadErrorDetail.innerText = errorMsg;
+        } finally {
+            submitBtn.disabled = false;
+            submitBtn.innerText = originalText;
+        }
+    }
+
+    function handleFileSelect(file) {
+        if (!file) return;
+        if (!file.type.startsWith('image/')) { showToast('请选择图片文件'); return; }
+        selectedFile = file;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            previewContainer.innerHTML = `<div class="preview-item"><img src="${e.target.result}" alt="预览"></div>`;
+            uploadArea.style.display = 'none';
+            uploadErrorDetail.style.display = 'none';
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function initUploadEvents() {
+        uploadArea.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', (e) => { if(e.target.files && e.target.files[0]) handleFileSelect(e.target.files[0]); });
+    }
+
+    function initTabEvents() {
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => switchTab(btn.getAttribute('data-tab')));
+        });
+    }
+
+    function switchTab(tabName) {
+        document.querySelectorAll('.tab-btn').forEach(t => {
+            if(t.getAttribute('data-tab') === tabName) t.classList.add('active');
+            else t.classList.remove('active');
+        });
+        const uploadPanel = document.getElementById('uploadPanel');
+        const galleryPanel = document.getElementById('galleryPanel');
+        if (tabName === 'upload') {
+            uploadPanel.style.display = 'block';
+            galleryPanel.style.display = 'none';
+        } else {
+            uploadPanel.style.display = 'none';
+            galleryPanel.style.display = 'block';
+            renderGalleryFromCloud(true);
+        }
+    }
+
+    function initGalleryEvents() {
+        galleryContainer.addEventListener('click', async (e) => {
+            let voteBtn = e.target.classList.contains('vote-btn') ? e.target : e.target.closest('.vote-btn');
+            if (voteBtn && !voteBtn.disabled && voteBtn.getAttribute('data-id')) {
+                const workId = voteBtn.getAttribute('data-id');
+                const card = voteBtn.closest('.work-card');
+                let workTitle = '';
+                if(card) {
+                    const titleDiv = card.querySelector('.work-title');
+                    if(titleDiv) workTitle = titleDiv.innerText;
+                }
+                castVote(workId, workTitle);
+                return;
+            }
+            let deleteBtn = e.target.classList.contains('delete-btn') ? e.target : e.target.closest('.delete-btn');
+            if (deleteBtn && deleteBtn.getAttribute('data-id')) {
+                const workId = deleteBtn.getAttribute('data-id');
+                deleteWork(workId);
+            }
+        });
+        manualRefreshBtn.addEventListener('click', async () => {
+            manualRefreshBtn.innerText = '🔄 刷新中...';
+            await renderGalleryFromCloud(true);
+            manualRefreshBtn.innerText = '🔄 刷新画廊';
+            showToast('画廊已刷新', 1000);
+        });
+        voteToggleBtn.addEventListener('click', toggleVotingByTeacher);
+        downloadAllBtn.addEventListener('click', downloadAllWorks);
+    }
+
+    async function init() {
+        initTabEvents();
+        initUploadEvents();
+        initGalleryEvents();
+        submitBtn.addEventListener('click', submitNewWork);
+        updateVoteToggleButton();
+        await renderGalleryFromCloud(true);
+        window.addEventListener('pageshow', () => renderGalleryFromCloud(true));
+    }
+    init();
+</script>
+</body>
+</html>
